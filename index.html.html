@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Funcionarios - Colegio Salesiano Concepción</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, query, where } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+        // CONFIGURACIÓN DE FIREBASE (PROPORCIONADA POR EL ENTORNO)
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'salesiano-app';
+
+        // Variables de estado
+        let currentUser = null;
+        let submissions = [];
+
+        // Constantes
+        const ADMIN_EMAIL = "coordpedagogico@salesianoconcepcion.cl";
+        const JORNADA_LABORAL_HRS = 8;
+        const LISTA_DOCENTES = [
+            "ABASOLO PINEDA GRACE ANDREA", "ALARCÓN MEDINA DANIELA LIZETH", "ALARCÓN SÁNCHEZ ISRAEL LUIS", "ALARCÓN VALENCIA PAULA FRANCISCA",
+            "ÁLVAREZ VERGARA MARISA RAQUEL", "ARNÉS CARDEMIL OSCAR ENRIQUE", "ARRIAGADA MASSE FABIOLA INÉS", "BARRERA OVIEDO IRIS VALENTINA",
+            "BARRERA RODRÍGUEZ MARIO ENRIQUE", "BARRÍA TORREZ SOLEDAD IVONNE", "CABRERA VENEGAS LESLIE NICOLE", "CARRASCO SEPÚLVEDA CRISTIAN ANDRÉS",
+            "CARRILLO CARVALLO JUAN PABLO", "CARTES ANDRADES CLAUDIO ESTEBAN", "CASTILLO SEPÚLVEDA LUIS OMAR", "CASTRO GONZÁLEZ SANDRA IVONNE",
+            "CHANDÍA CACIANO MELISA ANDREA", "CHÁVEZ ENRÍQUEZ DANILO MAURICIO", "CID CARO HUGO ANDRÉS", "COLOMA RIVERO PEDRO ANTONIO",
+            "CONCHA GARRIDO MIGUEL HERNÁN", "CONTRERAS SÁNCHEZ CECILIA ANDREA", "CORNEJO SILVA ARUXA SILVANA", "CORONADO SILVA LORENA JESÚS",
+            "CUVILI CONSTANT FRANCISCO VICENTE", "DELGADO RODRÍGUEZ NELSON JAVIER", "DUQUE VERGARA ANGIE FRANCESCA", "ECHEVERRÍA BUSTOS CINTHIA ANDREA",
+            "ESCOBAR ESPINOZA JENIFER MARCELA", "FERRADA ACUÑA ANTONIO ERNESTO", "FIERRO ALBORNOZ RICARDO ALONSO", "FIGUEROA ÁVILA ISABEL ALEJANDRA",
+            "FUENTES ARAVENA ROMINA BEATRIZ", "FUENTES SÁNCHEZ PAMELA BEATRIZ", "GALLARDO ORTEGA MARIO JOSÉ", "GALLEGOS NOVA SILVIA ANDREA",
+            "GAMONALES GONZÁLEZ LUIS HERNÁN", "GAMONALES GONZÁLEZ NATALIA ANDREA", "GONZÁLEZ BRICEÑO FELIPE ENRIQUE", "HERNÁNDEZ GALLARDO HÉCTOR ALEJANDRO",
+            "HERRERA ABURTO PABLO ANGEL", "HIDALGO DÍAZ GONZALO ANDRÉS", "HIDALGO ROJAS CARLA ANDREA", "HUERTA ESCOBAR DANIELA ALEJANDRA",
+            "IBÁÑEZ SAN MARTÍN RODRIGO ALEJANDRO", "ITURRA FUENTES FREDY ANDRÉS", "JARA CONSTANZO FERNANDO JAVIER", "JARA ZAGAL MATÍAS FELIPE",
+            "LAGOS SÁNCHEZ CARMEN IVONNE", "LARA DELGADO MANUEL ORLANDO", "MANRÍQUEZ FLORES MATÍAS ANÍBAL", "MANRÍQUEZ HENRÍQUEZ JUAN EDUARDO",
+            "MEDINA AGUAYO MARCELA ANDREA", "MENDOZA AEDO CÉSAR EDUARDO", "MOLINA JEREZ CLAUDIO ANDRÉS", "MONTALBA BALBOA ALISON SCARLET",
+            "MORALES SANHUEZA VALENTINA VICTORIA", "MUÑOZ GATICA JULIO ARTURO", "MUÑOZ SILVA VALEREY ALEXANDRA", "NOVOA GONZÁLEZ SILVIA JACQUELINE",
+            "NÚÑEZ OVIEDO ROSA IVETTE", "OSSES TRONCOSO ALEJANDRO ARTURO", "OVALLE SEPÚLVEDA FABIÁN ALEJANDRO", "PACHECO LAVÍN SOFÍA ALEXANDRA",
+            "PÉREZ ARRIAGADA GONZALO ANTONIO", "PEZO PEZO NATALIA ELISA DEL CARMEN", "QUEVEDO QUEVEDO CLIMACO EMERSON", "RAMÍREZ SAN MARTÍN DANIELA ALEJANDRA",
+            "RETAMAL MARDONES PABLO ARMANDO", "RIFFO RIFFO MANUEL HERNÁN", "RIVERA FERNÁNDEZ SANDRA STEFANIA", "RODRÍGUEZ SILVA DANIELA ELIZABETH",
+            "ROJAS JIMÉNEZ PAOLA ANDREA", "ROMÁN RETAMAL SERGIO MAURICIO", "ROMERO TIZNADO JASMINE CONSTANZA", "RUBILAR LAGOS MARCELA ISABEL",
+            "SAAVEDRA GONZÁLEZ JUAN FERNANDO", "SALDAÑA ORMEÑO PATRICIA HORTENSIA DEL CARMEN", "SAN MARTÍN MARTÍNEZ MONSERRAT ANGÉLICA",
+            "SÁNCHEZ MOLINA GUSTAVO ALFONSO", "SANTANA URIBE LUZ EMDEN", "SEPÚLVEDA FLORES IDA DEL TRÁNSITO", "TOLOZA MANCILLA KATHERINE LISSETE",
+            "TORRES PARRA KAREN VALESKA", "TORRES VALDERRAMA GUSTAVO ALONSO", "URRUTIA BARRIGA DANIELA ANDREA", "VALDÉS GARCÍA MARCELO ESTEBAN",
+            "VALENZUELA SÁNCHEZ ANA MARÍA GRACIELA", "VEGA LABBÉ CARLOS ALBERTO", "VEGA PEREIRA IVÁN AGUSTÍN DIEGO", "VENEGAS SOTO LORNA SONYA",
+            "VERA VALVERDE LUIS ALEJANDRINO", "WINSER FERNÁNDEZ ALEX AQUILES", "SDB FLORES LUIS"
+        ];
+
+        // --- INICIALIZACIÓN DE AUTH ---
+        const initAuth = async () => {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                // Si el usuario ya se logueó por el formulario (usamos sessionStorage como flag de sesión de email)
+                const savedUser = JSON.parse(sessionStorage.getItem('activeUser'));
+                if (savedUser) {
+                    showApp(savedUser);
+                    subscribeToData();
+                }
+            }
+        });
+
+        initAuth();
+
+        // --- FUNCIONES CORE ---
+        window.handleLogin = (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value.toLowerCase().trim();
+            if(email.endsWith("@salesianoconcepcion.cl")) {
+                const user = { email: email, isAdmin: email === ADMIN_EMAIL };
+                sessionStorage.setItem('activeUser', JSON.stringify(user));
+                showApp(user);
+                subscribeToData();
+            } else {
+                document.getElementById('login-error').classList.remove('hidden');
+            }
+        };
+
+        function showApp(user) {
+            currentUser = user;
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-content').classList.remove('hidden');
+            document.getElementById('userNameDisplay').innerText = user.email;
+            document.getElementById('roleTag').innerText = user.isAdmin ? "Coordinación Pedagógica" : "Funcionario Institucional";
+            
+            if(user.isAdmin) {
+                document.getElementById('tab-admin').classList.remove('hidden');
+            }
+            setupDatalists();
+            setTimeout(() => document.getElementById('app-content').classList.add('opacity-100'), 50);
+        }
+
+        function subscribeToData() {
+            if (!auth.currentUser) return;
+            // Usamos una ruta compartida pública para que el administrador vea todo
+            const q = collection(db, 'artifacts', appId, 'public', 'data', 'permisos');
+            
+            onSnapshot(q, (snapshot) => {
+                submissions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                updateView();
+            }, (error) => {
+                console.error("Error fetching data:", error);
+            });
+        }
+
+        window.submitForm = async (e) => {
+            e.preventDefault();
+            if (!auth.currentUser) return;
+
+            const nombre = document.getElementById('form-name').value;
+            if(!LISTA_DOCENTES.includes(nombre)) {
+                alert("Por favor, seleccione un funcionario de la lista sugerida.");
+                return;
+            }
+
+            const reg = {
+                nombre: nombre,
+                cargo: document.getElementById('form-cargo').value,
+                fecha: document.getElementById('executionDate').value,
+                horas: parseInt(document.getElementById('hours').value) || 0,
+                minutos: parseInt(document.getElementById('minutes').value) || 0,
+                motivo: document.getElementById('form-motivo-type').value,
+                tipo: document.getElementById('form-tipo').value,
+                estado: "Pendiente",
+                comentario: document.getElementById('form-comentario').value,
+                createdBy: currentUser.email,
+                createdAt: new Date().toISOString()
+            };
+
+            try {
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'permisos'), reg);
+                alert("Solicitud enviada correctamente.");
+                document.getElementById('workerForm').reset();
+                if(currentUser.isAdmin) switchTab('admin');
+            } catch (err) {
+                alert("Error al guardar: " + err.message);
+            }
+        };
+
+        window.setStatus = async (docId, status) => {
+            if (!currentUser.isAdmin) return;
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'permisos', docId);
+            await updateDoc(docRef, { estado: status });
+        };
+
+        window.logout = () => {
+            sessionStorage.clear();
+            location.reload();
+        };
+
+        // --- UI & RENDER ---
+        function setupDatalists() {
+            const datalist = document.getElementById('docentes-list');
+            const selectFilter = document.getElementById('filter-docente');
+            if (datalist.children.length > 0) return;
+            LISTA_DOCENTES.sort().forEach(d => {
+                datalist.innerHTML += `<option value="${d}">`;
+                selectFilter.innerHTML += `<option value="${d}">${d}</option>`;
+            });
+        }
+
+        window.switchTab = (tab) => {
+            document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+            document.getElementById('view-request').classList.add('hidden');
+            document.getElementById('view-admin').classList.add('hidden');
+            
+            if(tab === 'request') {
+                document.getElementById('tab-request').classList.add('active');
+                document.getElementById('view-request').classList.remove('hidden');
+            } else {
+                document.getElementById('tab-admin').classList.add('active');
+                document.getElementById('view-admin').classList.remove('hidden');
+                updateView();
+            }
+        };
+
+        window.updateView = () => {
+            const filterDoc = document.getElementById('filter-docente').value;
+            const filterMonth = document.getElementById('filter-month').value;
+            const filterYear = document.getElementById('filter-year').value;
+
+            const filtered = submissions.filter(s => {
+                const d = new Date(s.fecha + "T00:00:00");
+                const matchDoc = !filterDoc || s.nombre === filterDoc;
+                const matchMonth = filterMonth === 'all' || d.getMonth().toString() === filterMonth;
+                const matchYear = d.getFullYear().toString() === filterYear;
+                return matchDoc && matchMonth && matchYear;
+            });
+
+            renderTable(filtered);
+            calculateMetrics(filtered);
+            renderMonthlySummary(filtered);
+            document.getElementById('results-counter').innerText = `${filtered.length} resultados`;
+        };
+
+        function calculateMetrics(data) {
+            let totalMin = data.reduce((acc, s) => acc + (s.horas * 60) + s.minutos, 0);
+            const reasons = {};
+            data.forEach(s => reasons[s.motivo] = (reasons[s.motivo] || 0) + 1);
+
+            const totalH = Math.floor(totalMin / 60);
+            const remM = totalMin % 60;
+            const daysEquiv = (totalMin / (60 * JORNADA_LABORAL_HRS)).toFixed(1);
+
+            document.getElementById('metric-total-time').innerText = `${totalH}h ${remM}m`;
+            document.getElementById('metric-days-equiv').innerText = `${daysEquiv} días laborales (Jornada 8h)`;
+            document.getElementById('metric-count').innerText = data.length;
+            
+            const avgMin = data.length > 0 ? totalMin / data.length : 0;
+            document.getElementById('metric-avg').innerText = `${Math.floor(avgMin/60)}h ${Math.round(avgMin%60)}m`;
+            
+            const topReason = Object.entries(reasons).sort((a,b) => b[1] - a[1])[0]?.[0] || '--';
+            document.getElementById('metric-top-reason').innerText = topReason;
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('data-table-body');
+            tbody.innerHTML = '';
+            data.sort((a,b) => new Date(b.fecha) - new Date(a.fecha)).forEach(s => {
+                const statusCls = s.estado === 'Aprobado' ? 'bg-green-100 text-green-700' : (s.estado === 'Rechazado' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700');
+                tbody.innerHTML += `
+                    <tr class="hover:bg-blue-50 transition border-b">
+                        <td class="px-6 py-4">
+                            <div class="text-sm font-bold text-gray-800">${s.nombre}</div>
+                            <div class="text-[9px] text-gray-400 font-mono tracking-tighter uppercase">${s.cargo}</div>
+                        </td>
+                        <td class="px-6 py-4 text-xs font-bold text-blue-900">${s.fecha}</td>
+                        <td class="px-6 py-4">
+                            <div class="text-xs font-bold">${s.motivo}</div>
+                            <div class="text-[9px] text-gray-400 font-black uppercase tracking-widest">${s.tipo}</div>
+                        </td>
+                        <td class="px-6 py-4 text-center text-xs font-mono font-black">${s.horas}h ${s.minutos}m</td>
+                        <td class="px-6 py-4">
+                            <span class="px-2 py-1 rounded-full text-[9px] font-black uppercase ${statusCls}">${s.estado}</span>
+                        </td>
+                        <td class="px-6 py-4 text-center">
+                            ${s.estado === 'Pendiente' ? `
+                                <div class="flex gap-1 justify-center">
+                                    <button onclick="setStatus('${s.id}', 'Aprobado')" class="text-green-500 hover:scale-110 transition"><i class="fas fa-check-circle text-lg"></i></button>
+                                    <button onclick="setStatus('${s.id}', 'Rechazado')" class="text-red-500 hover:scale-110 transition"><i class="fas fa-times-circle text-lg"></i></button>
+                                </div>
+                            ` : `
+                                <button onclick="setStatus('${s.id}', 'Pendiente')" class="text-[8px] font-bold text-gray-300 hover:text-blue-900 uppercase">Revertir</button>
+                            `}
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderMonthlySummary(data) {
+            const months = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            const stats = Array(12).fill(0).map(() => ({ count: 0, mins: 0 }));
+            data.forEach(s => {
+                const m = new Date(s.fecha + "T00:00:00").getMonth();
+                stats[m].count++;
+                stats[m].mins += (s.horas * 60) + s.minutos;
+            });
+            const tbody = document.getElementById('monthly-summary-body');
+            tbody.innerHTML = '';
+            stats.forEach((st, i) => {
+                if(st.count > 0) {
+                    const h = Math.floor(st.mins / 60);
+                    const m = st.mins % 60;
+                    tbody.innerHTML += `<tr><td class="px-4 py-2 font-bold">${months[i]}</td><td class="px-4 py-2 text-center">${st.count}</td><td class="px-4 py-2 text-right font-mono">${h}h ${m}m</td></tr>`;
+                }
+            });
+            const totalAnnualMins = stats.reduce((acc, curr) => acc + curr.mins, 0);
+            document.getElementById('annual-stat-box').innerHTML = `
+                <div class="flex justify-between items-end border-b pb-2"><span class="text-gray-500 font-bold">Total Horas/Año:</span><span class="text-lg font-black text-blue-900">${Math.floor(totalAnnualMins/60)}h ${totalAnnualMins%60}m</span></div>
+                <div class="flex justify-between items-end border-b pb-2"><span class="text-gray-500 font-bold">Total Días/Año:</span><span class="text-lg font-black text-emerald-600">${(totalAnnualMins/(60*JORNADA_LABORAL_HRS)).toFixed(1)} Días</span></div>
+                <div class="flex justify-between items-end"><span class="text-gray-500 font-bold">Solicitudes:</span><span class="text-lg font-black text-gray-800">${data.length}</span></div>`;
+        }
+
+        window.exportToPDF = () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.text("REPORTE MAESTRO DE PERMISOS - SALESIANO", 10, 10);
+            const rows = submissions.map(s => [s.nombre, s.fecha, s.motivo, `${s.horas}h ${s.minutos}m`, s.estado]);
+            doc.autoTable({ head: [['Funcionario', 'Fecha', 'Motivo', 'Tiempo', 'Estado']], body: rows, startY: 20 });
+            doc.save('Reporte_Maestro.pdf');
+        };
+    </script>
+
+    <style>
+        :root { --salesiano-blue: #003366; --salesiano-red: #cc0000; --salesiano-light: #f4f7f9; }
+        body { background-color: var(--salesiano-light); font-family: 'Segoe UI', sans-serif; }
+        .header-gradient { background: linear-gradient(135deg, var(--salesiano-blue) 0%, #004a99 100%); }
+        .form-card { background: white; border-radius: 12px; shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        .nav-tab { padding: 1rem 1.5rem; cursor: pointer; border-bottom: 3px solid transparent; transition: all 0.3s ease; font-weight: 600; color: #64748b; }
+        .nav-tab.active { border-bottom-color: var(--salesiano-blue); color: var(--salesiano-blue); background-color: rgba(0, 51, 102, 0.05); }
+        #login-screen { background: linear-gradient(rgba(0, 51, 102, 0.9), rgba(0, 51, 102, 0.9)), url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1350&q=80'); background-size: cover; }
+        @media print { .no-print { display: none !important; } }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div id="login-screen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
+            <div class="bg-blue-900 p-8 text-center text-white">
+                <div class="bg-white w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg text-blue-900"><i class="fas fa-lock text-3xl"></i></div>
+                <h2 class="text-2xl font-bold">Acceso Institucional</h2>
+                <p class="text-blue-100 text-sm mt-1">Colegio Salesiano Concepción</p>
+            </div>
+            <div class="p-8">
+                <form onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-2">Correo Corporativo</label>
+                        <input type="email" id="login-email" required placeholder="usuario@salesianoconcepcion.cl" class="w-full px-4 py-3 border rounded-lg outline-none">
+                    </div>
+                    <button type="submit" class="w-full bg-blue-900 text-white py-3 rounded-lg font-bold hover:bg-blue-800 transition">Entrar al Sistema</button>
+                </form>
+                <div id="login-error" class="hidden mt-4 p-3 bg-red-50 text-red-600 text-xs rounded text-center font-bold">Utilice su correo @salesianoconcepcion.cl</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-content" class="hidden opacity-0 transition-opacity duration-500">
+        <header class="header-gradient text-white py-4 no-print">
+            <div class="container mx-auto px-4 flex items-center justify-between">
+                <div class="flex items-center space-x-3"><i class="fas fa-university text-2xl"></i><h1 class="text-lg font-bold">Gestión Salesiano</h1></div>
+                <div class="flex items-center gap-4 text-right">
+                    <div><span id="roleTag" class="text-[8px] bg-blue-400 text-blue-900 px-2 rounded"></span><span id="userNameDisplay" class="block font-bold text-xs"></span></div>
+                    <button onclick="logout()" class="p-2"><i class="fas fa-sign-out-alt"></i></button>
+                </div>
+            </div>
+        </header>
+
+        <nav class="bg-white shadow-sm mb-6 no-print"><div class="container mx-auto px-4 flex">
+            <div id="tab-request" class="nav-tab active" onclick="switchTab('request')">Nueva Solicitud</div>
+            <div id="tab-admin" class="nav-tab hidden" onclick="switchTab('admin')">Registro Maestro</div>
+        </div></nav>
+
+        <main class="container mx-auto px-4 max-w-6xl">
+            <!-- VISTA SOLICITUD -->
+            <div id="view-request" class="space-y-6">
+                <div class="form-card bg-white p-8 shadow-lg">
+                    <h2 class="text-xl font-bold mb-6 border-b pb-2">Solicitud de Permiso</h2>
+                    <form onsubmit="submitForm(event)" id="workerForm" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div><label class="text-[11px] font-bold text-gray-500 uppercase">Funcionario</label><input type="text" id="form-name" list="docentes-list" required class="w-full px-4 py-2 border rounded bg-gray-50"></div>
+                        <div><label class="text-[11px] font-bold text-gray-500 uppercase">Cargo</label><select id="form-cargo" class="w-full px-4 py-2 border rounded"><option>Docente</option><option>Asistente</option><option>Administrativo</option></select></div>
+                        <div><label class="text-[11px] font-bold text-gray-500 uppercase">Fecha</label><input type="date" id="executionDate" required class="w-full px-4 py-2 border rounded"></div>
+                        <div><label class="text-[11px] font-bold text-gray-500 uppercase">Tiempo</label>
+                            <div class="flex gap-2">
+                                <input type="number" id="hours" placeholder="Hrs" class="w-full border rounded px-2"><input type="number" id="minutes" placeholder="Min" class="w-full border rounded px-2">
+                            </div>
+                        </div>
+                        <div><label class="text-[11px] font-bold text-gray-500 uppercase">Motivo</label><select id="form-motivo-type" class="w-full px-4 py-2 border rounded"><option>Médico</option><option>Trámites</option><option>Familiar</option></select></div>
+                        <div><label class="text-[11px] font-bold text-gray-500 uppercase">Régimen</label><select id="form-tipo" class="w-full px-4 py-2 border rounded"><option>Con Goce</option><option>Sin Goce</option></select></div>
+                        <div class="md:col-span-2"><textarea id="form-comentario" class="w-full border rounded p-2" placeholder="Observaciones..."></textarea></div>
+                        <button type="submit" class="md:col-span-2 bg-blue-900 text-white py-3 rounded font-bold">Enviar Solicitud</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- VISTA ADMIN -->
+            <div id="view-admin" class="hidden space-y-6">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-2xl font-bold">Panel Administrativo</h2>
+                    <button onclick="exportToPDF()" class="bg-blue-900 text-white px-4 py-2 rounded text-xs font-bold">EXCEL/PDF</button>
+                </div>
+
+                <div id="summary-metrics" class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="bg-white p-4 rounded shadow border-b-4 border-blue-900"><div class="text-[10px] uppercase font-bold text-gray-400">Tiempo Total</div><div id="metric-total-time" class="text-xl font-bold">0h 0m</div><div id="metric-days-equiv" class="text-[9px] text-gray-400">0 días</div></div>
+                    <div class="bg-white p-4 rounded shadow border-b-4 border-emerald-500"><div class="text-[10px] uppercase font-bold text-gray-400">Solicitudes</div><div id="metric-count" class="text-xl font-bold">0</div></div>
+                    <div class="bg-white p-4 rounded shadow border-b-4 border-amber-500"><div class="text-[10px] uppercase font-bold text-gray-400">Promedio</div><div id="metric-avg" class="text-xl font-bold">0h 0m</div></div>
+                    <div class="bg-white p-4 rounded shadow border-b-4 border-indigo-500"><div class="text-[10px] uppercase font-bold text-gray-400">Motivo Top</div><div id="metric-top-reason" class="text-xl font-bold">--</div></div>
+                </div>
+
+                <div class="bg-white p-4 rounded shadow flex gap-4">
+                    <select id="filter-docente" onchange="updateView()" class="flex-1 border p-2 rounded text-sm"><option value="">Todos los Funcionarios</option></select>
+                    <select id="filter-month" onchange="updateView()" class="border p-2 rounded text-sm"><option value="all">Todo el Año</option><option value="0">Enero</option><option value="2">Marzo</option></select>
+                    <select id="filter-year" onchange="updateView()" class="border p-2 rounded text-sm"><option>2026</option></select>
+                </div>
+
+                <div class="bg-white rounded shadow overflow-hidden">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 text-[10px] uppercase font-bold">
+                            <tr><th class="p-4">Funcionario</th><th class="p-4">Fecha</th><th class="p-4">Motivo</th><th class="p-4 text-center">Tiempo</th><th class="p-4">Estado</th><th class="p-4">Gestión</th></tr>
+                        </thead>
+                        <tbody id="data-table-body"></tbody>
+                    </table>
+                    <div class="p-2 bg-gray-50 text-[10px] text-center text-gray-400" id="results-counter"></div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pb-10">
+                    <div class="bg-white p-6 rounded shadow"><h3 class="text-xs font-bold uppercase mb-4">Consolidado Mensual</h3><table class="w-full text-xs"><tbody id="monthly-summary-body" class="divide-y"></tbody></table></div>
+                    <div class="bg-white p-6 rounded shadow"><h3 class="text-xs font-bold uppercase mb-4">Consolidado Anual</h3><div id="annual-stat-box" class="space-y-4"></div></div>
+                </div>
+            </div>
+        </main>
+    </div>
+    <datalist id="docentes-list"></datalist>
+</body>
+</html>
